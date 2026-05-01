@@ -1,0 +1,7 @@
+{
+  "name": "ETicket PAT",
+  "description": "Ticketing for 2026 Year-end Performance \"Walking with the Nature\u0027s Rarest Survivors\" by SD Lazuardi GCS.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

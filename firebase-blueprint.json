@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "TicketConfig": {
+      "title": "Ticket Configuration",
+      "description": "Global configuration for ticket sales phases",
+      "type": "object",
+      "properties": {
+        "availableFrom": { "type": "string", "format": "date-time" },
+        "availableUntil": { "type": "string", "format": "date-time" },
+        "isPublic": { "type": "boolean" }
+      },
+      "required": ["availableFrom", "availableUntil"]
+    },
+    "Seat": {
+      "title": "Seat",
+      "description": "Physical seat state for a specific session",
+      "type": "object",
+      "properties": {
+        "row": { "type": "string" },
+        "number": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "locked", "sold"] },
+        "isVIP": { "type": "boolean" },
+        "lockedBy": { "type": "string" },
+        "lockedAt": { "type": "object" },
+        "orderId": { "type": "string" },
+        "session": { "type": "string" }
+      },
+      "required": ["row", "number", "status", "session"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Ticket purchase order",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "parentName": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentClass": { "type": "string" },
+        "studentName2": { "type": "string" },
+        "studentClass2": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "ticketType": { "type": "string" },
+        "sessions": { "type": "array", "items": { "type": "string" } },
+        "seats": { "type": "array", "items": { "type": "string" } },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "cancelled"] },
+        "paymentProof": { "type": "string" },
+        "paymentProofType": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "checkedIn": { "type": "boolean" },
+        "checkedInAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "parentName", "studentName", "studentClass", "email", "ticketType", "sessions", "seats", "totalAmount", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "ticketConfigs/{configId}": {
+      "schema": "TicketConfig",
+      "description": "Configurations for different ticket types"
+    },
+    "seats/{seatId}": {
+      "schema": "Seat",
+      "description": "Seat availability and status"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer ticket orders"
+    }
+  }
+}

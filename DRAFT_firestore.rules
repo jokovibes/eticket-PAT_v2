@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email in [
+          "joko@lazuardi.sch.id",
+          "dini@lazuardi.sch.id",
+          "titi@lazuardi.sch.id",
+          "mira@lazuardi.sch.id",
+          "finance@lazuardi.sch.id",
+          "noviastuty@lazuardi.sch.id",
+          "jadid@lazuardi.sch.id",
+          "elyana@lazuardi.sch.id",
+          "saidi@lazuardi.sch.id",
+          "fina@lazuardi.sch.id",
+          "sari@lazuardi.sch.id",
+          "admin2@lazuardi.sch.id",
+          "gc.sd@lazuardi.sch.id"
+        ]
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- TicketConfigs ---
+    function isValidTicketConfig(data) {
+      return data.availableFrom is string && data.availableFrom.size() <= 32 &&
+             data.availableUntil is string && data.availableUntil.size() <= 32;
+    }
+
+    match /ticketConfigs/{configId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && isValidTicketConfig(incoming());
+    }
+
+    // --- Seats ---
+    function isValidSeat(data) {
+      return data.row is string && data.row.size() <= 2 &&
+             data.number is int &&
+             data.status in ['available', 'locked', 'sold'] &&
+             data.session is string && data.session.size() <= 20 &&
+             (data.status != 'locked' || (data.lockedBy is string && (data.lockedAt != null || data.lockedAt == null))); // lockedAt can be null if batch update
+    }
+
+    match /seats/{seatId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidSeat(incoming());
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        (
+          isValidSeat(incoming()) && (
+            // Action: Lock
+            (existing().status == 'available' && incoming().status == 'locked' && incoming().lockedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lockedBy', 'lockedAt', 'id', 'row', 'number', 'session', 'isVIP'])) ||
+            // Action: Unlock
+            (existing().status == 'locked' && existing().lockedBy == request.auth.uid && incoming().status == 'available' && (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lockedBy', 'lockedAt']) || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lockedBy', 'lockedAt', 'orderId']))) ||
+            // Action: Sold (part of atomic order creation)
+            (existing().status == 'locked' && existing().lockedBy == request.auth.uid && incoming().status == 'sold' && incoming().orderId != null && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'orderId', 'lockedBy', 'lockedAt']))
+          )
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // --- Orders ---
+    function isValidOrder(data) {
+      return data.userId == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.status == 'pending' &&
+             data.parentName is string && data.parentName.size() <= 100 &&
+             data.studentName is string && data.studentName.size() <= 100 &&
+             data.studentClass is string && data.studentClass.size() <= 50 &&
+             data.ticketType is string && data.ticketType.size() <= 100 &&
+             data.sessions is list && data.sessions.size() > 0 &&
+             data.seats is list && data.seats.size() > 0 && data.seats.size() <= 5 && // Increased slightly for flexibility
+             data.totalAmount is number &&
+             data.createdAt is string && data.createdAt.size() <= 32;
+    }
+
+    match /orders/{orderId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow list: if isSignedIn() && (isAdmin() || (resource.data.userId == request.auth.uid));
+      allow create: if isSignedIn() && isValidOrder(incoming());
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        (isOwner(existing().userId) && (
+          // Action: Upload Payment Proof
+          (incoming().diff(existing()).affectedKeys().hasOnly(['paymentProof']) && existing().status == 'pending')
+        ))
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}
